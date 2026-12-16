@@ -43,6 +43,12 @@ const HERO_IMAGES = ["/assets/ayurveda.jpg", "/assets/ashtanga.jpeg"];
    ============================================================================ */
 
 // Alla bokningsbara tider (55 min var). Lägg till fler rader här vid behov.
+// Onsdagstider: 18:00 och 19:10 (15 min paus emellan)
+const WED_SLOTS = [
+  { t: "18:00", e: "18:55" },
+  { t: "19:10", e: "20:05" },
+];
+
 const NEW_DATES = [
   [new Date(2026, 10, 24), [{ t: "17:45", e: "18:40" }]],
   [new Date(2026, 11, 8), [{ t: "17:45", e: "18:40" }]],
@@ -54,6 +60,10 @@ const NEW_DATES = [
       { t: "11:15", e: "12:10" },
     ],
   ],
+  // Onsdagar januari 2027 (månad 0 = januari)
+  ...[6, 13, 20, 27].map((d) => [new Date(2027, 0, d), WED_SLOTS]),
+  // Onsdagar februari 2027 (månad 1 = februari)
+  ...[3, 10, 17, 24].map((d) => [new Date(2027, 1, d), WED_SLOTS]),
 ];
 
 // n börjar på 30 så att tidigare bokningsnycklar fortfarande matchar
