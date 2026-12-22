@@ -4,24 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import "../styles/app.css";
 
-/* ============================================================================
-   HEALTH BY JASMIN – hela hemsidan i en fil
-
-   Innehåll (sök på rubrikerna nedan med Ctrl/Cmd+F):
-     1. INSTÄLLNINGAR      – Supabase + EmailJS
-     2. BOKNINGSTIDER      – datum och klockslag
-     3. TEXTER             – all text på svenska (sv) och engelska (en)
-     4. MENY               – Navbar
-     5. BOKNINGSFORMULÄR   – själva bokningen (välj behandling, tid, uppgifter)
-     6. STARTSIDAN         – hero, om mig, ayurveda, yoga, citat, recensioner
-     7. BOKA-SIDAN         – egen sida (nås via #boka)
-     8. SIDFOT
-     9. APP                – väljer vilken sida som visas
-   ============================================================================ */
-
-/* ============================================================================
-   1. INSTÄLLNINGAR
-   ============================================================================ */
+/* ===== 1. INSTÄLLNINGAR ===== */
 
 const supabase = createClient(
   "https://besnxjxiadkapxgmabdz.supabase.co",
@@ -31,71 +14,37 @@ const supabase = createClient(
 const EMAILJS_SERVICE_ID = "service_mjw4cpb";
 const EMAILJS_TEMPLATE = "template_8rmxsm9";
 const EMAILJS_PUBLIC_KEY = "y7Yu8QbgFj3NM0VeM";
-
-// Adress för all verksamhet (visas i bekräftelse och mejl)
 const ADDRESS = "Södermalm, Åsögatan 166 (dusch finns)";
-
-// Bilder på startsidan
 const HERO_IMAGES = ["/assets/ayurveda.jpg", "/assets/ashtanga.jpeg"];
 
-/* ============================================================================
-   2. BOKNINGSTIDER
-   ============================================================================ */
+/* ===== 2. BOKNINGSTIDER ===== */
 
-// Alla bokningsbara tider (55 min var). Lägg till fler rader här vid behov.
-// Onsdagstider: 18:00 och 19:10 (15 min paus emellan)
-const WED_SLOTS = [
-  { t: "18:00", e: "18:55" },
-  { t: "19:10", e: "20:05" },
-];
+const LENGTH = 55; // behandling, minuter
+const BREAK = 15; // paus mellan behandlingar
 
-const NEW_DATES = [
-  [new Date(2026, 10, 24), [{ t: "17:45", e: "18:40" }]],
-  [new Date(2026, 11, 8), [{ t: "17:45", e: "18:40" }]],
-  [new Date(2026, 11, 22), [{ t: "17:45", e: "18:40" }]],
-  [
-    new Date(2026, 11, 23),
-    [
-      { t: "10:00", e: "10:55" },
-      { t: "11:15", e: "12:10" },
-    ],
-  ],
-  // Onsdagar januari 2027 (månad 0 = januari)
+const toMin = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+const toStr = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+const makeSlot = (t) => ({ t, e: toStr(toMin(t) + LENGTH) });
+
+// Onsdagar: start var 15:e minut, slut senast 20:45
+const WED_SLOTS = [];
+for (let m = toMin("18:00"); m + LENGTH <= toMin("20:45"); m += 15) {
+  WED_SLOTS.push(makeSlot(toStr(m)));
+}
+
+// Månad 0 = januari
+const ENTRIES = [
+  [new Date(2026, 11, 23), [makeSlot("10:00"), makeSlot("11:15")]],
   ...[6, 13, 20, 27].map((d) => [new Date(2027, 0, d), WED_SLOTS]),
-  // Onsdagar februari 2027 (månad 1 = februari)
   ...[3, 10, 17, 24].map((d) => [new Date(2027, 1, d), WED_SLOTS]),
-];
+].flatMap(([date, slots]) => slots.map((slot) => ({ date, slot })));
 
-// n börjar på 30 så att tidigare bokningsnycklar fortfarande matchar
-const ENTRIES = [];
-NEW_DATES.forEach(([date, slots]) =>
-  slots.forEach((s) =>
-    ENTRIES.push({ date, slots: [s], booked: false, n: 30 + ENTRIES.length }),
-  ),
-);
+// Svenska månader används i databasen och mejlet
+const SV_MONTHS = "jan feb mar apr maj jun jul aug sep okt nov dec".split(" ");
 
-// Svenska månader som alltid används i mejlet till Jasmin
-const SV_MONTHS = [
-  "jan",
-  "feb",
-  "mar",
-  "apr",
-  "maj",
-  "jun",
-  "jul",
-  "aug",
-  "sep",
-  "okt",
-  "nov",
-  "dec",
-];
-
-/* ============================================================================
-   3. TEXTER
-   ============================================================================ */
+/* ===== 3. TEXTER ===== */
 
 const TRANSLATIONS = {
-  /* ───────────── SVENSKA ───────────── */
   sv: {
     nav: {
       aboutMe: "Om mig",
@@ -103,10 +52,7 @@ const TRANSLATIONS = {
       ayurveda: "Ayurveda",
       book: "Boka",
     },
-    buttons: {
-      book: "Boka",
-      interest: "Intresseanmälan",
-    },
+    buttons: { book: "Boka", interest: "Intresseanmälan" },
     home: {
       treatLabel: "Boka",
       treatTitle: "Behandlingar",
@@ -171,30 +117,6 @@ const TRANSLATIONS = {
         "Mat som medicin",
       ],
     },
-    quote: '"Rörelse är medicin för kroppen, stillhet är medicin för sinnet."',
-    reviews: {
-      label: "Recensioner",
-      title: "Vad kunderna säger",
-      items: [
-        {
-          text: '"Den ayurvediska massagen var precis vad jag behövde. Djup avslappning och en verkligt professionell behandling. Jag lämnade med en känsla av fullständig återhämtning."',
-          author: "Frida",
-        },
-        {
-          text: '"Ayurveda & Yoga klassen med Jasmin är en av veckorutinens höjdpunkter. Lugn, och trygg. Jag märker skillnaden i kroppen direkt efteråt."',
-          author: "Anna",
-        },
-        {
-          text: '"Jasmin har ett unikt sätt att förmedla både yoga och ayurveda."',
-          author: "Juan",
-        },
-        {
-          text: '"Har fått en underbar varm skön ayurveda massage av Jasmin. I en lugn trygg och mysig lokal. Jag kommer verkligen unna mig att komma tillbaka igen."',
-          author: "Maria",
-        },
-      ],
-    },
-    // Behandlingarna som visas på Boka-sidan
     treatments: [
       {
         id: "abhyanga",
@@ -225,7 +147,6 @@ const TRANSLATIONS = {
           "Enskilt samtal där jag läser din puls och din konstitution. Du får enkla, personliga råd om kost, sömn och rutiner.",
       },
     ],
-    // Boka-sidans rubriker och de tre raderna
     bookPage: {
       label: "Boka",
       title: "Boka din tid",
@@ -238,21 +159,18 @@ const TRANSLATIONS = {
           type: "Ayurvedisk massage",
           loc: "(Södermalm, Åsögatan 166 · dusch finns)",
           time: "55 min",
-          price: "",
         },
         {
           id: "radgivning",
           type: "Ayurvedisk hälsorådgivning",
           loc: "(Södermalm, Åsögatan 166)",
           time: "55 min",
-          price: "",
         },
         {
           id: "kurs",
           type: "Ayurveda & Yoga",
           loc: "",
           time: "6 tillfällen · 90 min",
-          price: "",
         },
       ],
       courseText:
@@ -296,34 +214,16 @@ const TRANSLATIONS = {
       noSlotsMsg:
         "Inga lediga tider just nu – hör av dig på Instagram eller mail.",
     },
-    months: [
-      "jan",
-      "feb",
-      "mar",
-      "apr",
-      "maj",
-      "jun",
-      "jul",
-      "aug",
-      "sep",
-      "okt",
-      "nov",
-      "dec",
-    ],
+    months: SV_MONTHS,
     days: ["Sön", "Mån", "Tis", "Ons", "Tor", "Fre", "Lör"],
     footer: {
       location: "Stockholm",
       tagline: "Yoga & Ayurveda · Stockholm",
-      linkAboutMe: "Om mig",
-      linkAyurveda: "Ayurveda",
-      linkYoga: "Ayurveda & Yoga",
-      linkBook: "Boka",
       copyright: "© 2015 Health by Jasmin",
       instagramHandle: "@healthbyjasmin",
     },
   },
 
-  /* ───────────── ENGELSKA ───────────── */
   en: {
     nav: {
       aboutMe: "About me",
@@ -331,15 +231,8 @@ const TRANSLATIONS = {
       ayurveda: "Ayurveda",
       book: "Book",
     },
-    buttons: {
-      book: "Book",
-      interest: "Register interest",
-    },
-    home: {
-      treatLabel: "Book",
-      treatTitle: "Treatments",
-      treatLink: "Book →",
-    },
+    buttons: { book: "Book", interest: "Register interest" },
+    home: { treatLabel: "Book", treatTitle: "Treatments", treatLink: "Book →" },
     hero: {
       eyebrow: "Yoga & Ayurveda · Stockholm · 2015",
       sub: "Massage, consultation and Ayurveda & Yoga in Stockholm.",
@@ -399,30 +292,6 @@ const TRANSLATIONS = {
         "Food as medicine",
       ],
     },
-    quote:
-      '"Movement is medicine for the body, stillness is medicine for the mind."',
-    reviews: {
-      label: "Reviews",
-      title: "What clients say",
-      items: [
-        {
-          text: '"The ayurvedic massage was exactly what I needed. Deep relaxation and a truly professional treatment. I left with a feeling of complete recovery."',
-          author: "Frida",
-        },
-        {
-          text: '"The ayurveda and yoga class with Jasmin is one of the highlights of my weekly routine."',
-          author: "Anna",
-        },
-        {
-          text: '"Jasmin has a unique way of conveying both yoga and ayurveda."',
-          author: "Juan",
-        },
-        {
-          text: '"I had a wonderful, warm and soothing ayurvedic massage with Jasmin. In a calm, safe and cosy space. I will definitely treat myself to coming back again."',
-          author: "Maria",
-        },
-      ],
-    },
     treatments: [
       {
         id: "abhyanga",
@@ -465,21 +334,18 @@ const TRANSLATIONS = {
           type: "Ayurvedic massage",
           loc: "(Södermalm, Åsögatan 166 · shower available)",
           time: "55 min",
-          price: "",
         },
         {
           id: "radgivning",
           type: "Ayurvedic health consultation",
           loc: "(Södermalm, Åsögatan 166)",
           time: "55 min",
-          price: "",
         },
         {
           id: "kurs",
           type: "Ayurveda & Yoga",
           loc: "",
           time: "6 sessions · 90 min",
-          price: "",
         },
       ],
       courseText:
@@ -523,46 +389,21 @@ const TRANSLATIONS = {
       noSlotsMsg:
         "No available times right now – reach out on Instagram or email.",
     },
-    months: [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
-    ],
+    months: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "),
     days: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     footer: {
       location: "Stockholm",
       tagline: "Yoga & Ayurveda · Stockholm",
-      linkAboutMe: "About me",
-      linkAyurveda: "Ayurveda",
-      linkYoga: "Ayurveda & Yoga",
-      linkBook: "Book",
       copyright: "© 2015 Health by Jasmin",
       instagramHandle: "@healthbyjasmin",
     },
   },
 };
-
-/* ============================================================================
-   4. MENY
-   ============================================================================ */
+/* ===== 4. MENY ===== */
 
 function Navbar({ t, lang, setLang }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const close = () => setMenuOpen(false);
-
-  function toggleLang() {
-    setLang(lang === "sv" ? "en" : "sv");
-    close();
-  }
 
   return (
     <nav className="navbar">
@@ -618,7 +459,10 @@ function Navbar({ t, lang, setLang }) {
 
       <button
         className="lang-toggle"
-        onClick={toggleLang}
+        onClick={() => {
+          setLang(lang === "sv" ? "en" : "sv");
+          close();
+        }}
         aria-label="Switch language"
       >
         {lang === "sv" ? "EN" : "SV"}
@@ -627,27 +471,35 @@ function Navbar({ t, lang, setLang }) {
   );
 }
 
-/* ============================================================================
-   5. BOKNINGSFORMULÄR
-   ============================================================================ */
+/* ===== 5. BOKNINGSFORMULÄR ===== */
 
-function Booking({ t, entries, address, slotPrefix, treatmentIds, onDone }) {
+const fmtDate = (d) =>
+  `${d.getDate()} ${SV_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+
+// Krockar tiden med en bokning (inklusive paus)?
+const clashes = (bookings, date, slot) =>
+  bookings.some(
+    (r) =>
+      r.date === date &&
+      r.time &&
+      Math.abs(toMin(slot.t) - toMin(r.time)) < LENGTH + BREAK,
+  );
+
+// Mindre än 24 timmar kvar?
+const isTooSoon = (date, time) =>
+  new Date(date).setHours(0, toMin(time), 0, 0) - Date.now() <
+  24 * 60 * 60 * 1000;
+
+function Booking({ t, slotPrefix, treatmentIds, onDone }) {
   const b = t.booking;
   const treatments = t.treatments.filter((tr) => treatmentIds.includes(tr.id));
 
-  // ── Vad kunden har valt ──
   const [dateIdx, setDateIdx] = useState(null);
-  const [slot, setSlot] = useState(null);
   const [treatment, setTreatment] = useState(
     treatments.length === 1 ? treatments[0].id : null,
   );
   const [form, setForm] = useState({ name: "", email: "", phone: "" });
-
-  // ── Vad som redan är bokat (hämtas från Supabase) ──
-  const [bookedSlots, setBookedSlots] = useState([]);
-  const [bookedDates, setBookedDates] = useState(new Set());
-
-  // ── Status ──
+  const [bookings, setBookings] = useState([]);
   const [step, setStep] = useState("select"); // "select" | "form" | "done"
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
@@ -659,180 +511,93 @@ function Booking({ t, entries, address, slotPrefix, treatmentIds, onDone }) {
   const confirmRef = useRef(null);
   const prevStep = useRef(null);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
   // Scrolla till rätt ställe när steget ändras
   useEffect(() => {
-    if (step === "form" && formRef.current) {
-      formRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    if (step === "select" && prevStep.current === "form" && datesRef.current) {
-      datesRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    if (step === "done" && confirmRef.current) {
-      confirmRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    }
+    const smooth = { behavior: "smooth", block: "start" };
+    if (step === "form") formRef.current?.scrollIntoView(smooth);
+    if (step === "select" && prevStep.current === "form")
+      datesRef.current?.scrollIntoView(smooth);
+    if (step === "done")
+      confirmRef.current?.scrollIntoView({ ...smooth, block: "center" });
     prevStep.current = step;
   }, [step]);
 
-  // Efter 10 sek på bekräftelsen: nollställ och stäng
+  // Stäng 10 sek efter bekräftelsen
   useEffect(() => {
     if (step !== "done") return;
-    const timer = setTimeout(() => {
-      setStep("select");
-      setDateIdx(null);
-      setSlot(null);
-      onDone?.();
-    }, 10000);
+    const timer = setTimeout(onDone, 10000);
     return () => clearTimeout(timer);
   }, [step]);
 
-  // Hämta redan bokade tider när sidan öppnas
+  // Hämta redan bokade tider
   useEffect(() => {
     supabase
       .from("bookings")
-      .select("slot_key, date, time")
-      .then(({ data }) => {
-        if (!data) return;
-        setBookedSlots(data.map((r) => r.slot_key));
-        setBookedDates(
-          new Set(
-            data
-              .filter((r) => r.date && r.time)
-              .map((r) => `${r.date}|${r.time}`),
-          ),
-        );
-      });
+      .select("date, time")
+      .then(({ data }) => data && setBookings(data));
   }, []);
 
-  // ── Hjälpfunktioner för tider ──
+  const isUnavailable = ({ date, slot }) =>
+    isTooSoon(date, slot.t) || clashes(bookings, fmtDate(date), slot);
 
-  function fmtDate(d) {
-    return `${d.getDate()} ${SV_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-  }
+  const nextAvailable = ENTRIES.map((entry, i) => ({ ...entry, i }))
+    .filter((entry) => !isUnavailable(entry))
+    .slice(0, 8);
 
-  // Någon har redan bokat samma datum + tid (gäller massage och rådgivning)
-  function isDateBooked(d, s) {
-    return bookedDates.has(`${fmtDate(d)}|${s.t}–${s.e}`);
-  }
-
-  // Är tid nummer i redan bokad?
-  function isEntryBooked(i) {
-    const { date, slots, booked, n } = entries[i];
-    const key = `${slotPrefix}-${n}-${slots[0].t}`;
-    return (
-      bookedSlots.includes(key) || !!booked || isDateBooked(date, slots[0])
-    );
-  }
-
-  // Låst = en dag där inget är bokat än, och det här inte är dagens första tid.
-  // Då går bara första tiden att boka (inga luckor). När något är bokat
-  // den dagen öppnas resten.
-  function isEntryLocked(i) {
-    const dayKey = entries[i].date.toDateString();
-    const sameDay = [];
-    entries.forEach((e, j) => {
-      if (e.date.toDateString() === dayKey) sameDay.push(j);
-    });
-    const first = sameDay.reduce(
-      (best, j) =>
-        entries[j].slots[0].t < entries[best].slots[0].t ? j : best,
-      sameDay[0],
-    );
-    if (i === first) return false;
-    return !sameDay.some((j) => isEntryBooked(j));
-  }
-
-  // Mindre än 24 timmar kvar?
-  function isTooSoon(date, time) {
-    const dt = new Date(date);
-    const [h, m] = time.split(":").map(Number);
-    dt.setHours(h, m, 0, 0);
-    return dt - Date.now() < 24 * 60 * 60 * 1000;
-  }
-
-  // De 4 närmaste lediga tiderna
-  const nextAvailable = [];
-  for (let i = 0; i < entries.length && nextAvailable.length < 4; i++) {
-    const { date, slots } = entries[i];
-    if (date < today) continue;
-    if (isEntryBooked(i) || isEntryLocked(i)) continue;
-    if (isTooSoon(date, slots[0].t)) continue;
-    nextAvailable.push({ i, date, slotTime: slots[0].t });
-  }
-
+  const selected = ENTRIES[dateIdx];
+  const selectedDate = selected?.date;
+  const slot = selected?.slot;
+  const selectedTreatment = treatments.find((tr) => tr.id === treatment);
   const currentStep = step === "form" ? 2 : 1;
-
   const formValid =
     form.name.trim().length > 1 &&
     form.email.includes("@") &&
     form.phone.trim().length >= 8 &&
-    treatment !== null;
-
-  // ── Klick-funktioner ──
+    selectedTreatment;
 
   function handleDate(i) {
-    const available = !isEntryBooked(i) && !isEntryLocked(i);
     setDateIdx(i);
-    setSlot(available ? entries[i].slots[0] : null);
-    if (available && treatment !== null) setStep("form");
-    else if (step === "form") setStep("select");
+    setSlotTaken(false);
+    setStep("form");
   }
 
   function selectTreatment(id) {
     setTreatment(id);
-    if (dateIdx !== null && slot !== null) setStep("form");
+    if (selected) setStep("form");
   }
 
-  function handleField(e) {
+  const handleField = (e) =>
     setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
-  }
 
-  // ── Skicka bokningen ──
   async function submit() {
     setSending(true);
     setSendError(false);
     setSlotTaken(false);
 
-    const key = `${slotPrefix}-${entries[dateIdx].n}-${slot.t}`;
-    const dateStr = fmtDate(entries[dateIdx].date);
+    const dateStr = fmtDate(selectedDate);
     const timeStr = `${slot.t}–${slot.e}`;
     const fullName = form.name.trim();
-    const treatmentName = treatments.find((tr) => tr.id === treatment).name;
 
     try {
       // Kolla en sista gång att tiden är ledig
-      const { data: existing } = await supabase
+      const { data: sameDay, error: readError } = await supabase
         .from("bookings")
-        .select("slot_key")
-        .eq("slot_key", key)
-        .maybeSingle();
-      if (existing) {
-        setBookedSlots((prev) => [...prev, key]);
+        .select("date, time")
+        .eq("date", dateStr);
+      if (readError) throw readError;
+      if (clashes(sameDay, dateStr, slot)) {
+        setBookings((prev) => [...prev, ...sameDay]);
         setSlotTaken(true);
-        setSending(false);
         return;
       }
 
-      // Första tiden måste vara bokad före resterande tider
-      if (isEntryLocked(dateIdx)) {
-        setSlotTaken(true);
-        setSending(false);
-        return;
-      }
-
-      // Spara i databasen
       const { data: ins, error } = await supabase
         .from("bookings")
         .insert({
-          slot_key: key,
+          slot_key: `${slotPrefix}-${selectedDate.toLocaleDateString("sv-SE")}-${slot.t}`,
           customer_email: form.email,
           customer_name: fullName,
-          treatment: treatmentName,
+          treatment: selectedTreatment.name,
           date: dateStr,
           time: timeStr,
         })
@@ -840,25 +605,23 @@ function Booking({ t, entries, address, slotPrefix, treatmentIds, onDone }) {
         .single();
       if (error) throw error;
 
-      // Skicka bekräftelsemejl
       await emailjs.send(
         EMAILJS_SERVICE_ID,
         EMAILJS_TEMPLATE,
         {
           customer_name: fullName,
           customer_email: form.email,
-          treatment: `${treatmentName} (55 min)`,
+          customer_phone: form.phone,
+          treatment: `${selectedTreatment.name} (55 min)`,
           date: dateStr,
           time: timeStr,
-          address,
+          address: ADDRESS,
           booking_id: ins.booking_id,
-          customer_phone: form.phone,
         },
         EMAILJS_PUBLIC_KEY,
       );
 
-      setBookedSlots((prev) => [...prev, key]);
-      setBookedDates((prev) => new Set([...prev, `${dateStr}|${timeStr}`]));
+      setBookings((prev) => [...prev, { date: dateStr, time: timeStr }]);
       setStep("done");
     } catch (err) {
       console.error(err);
@@ -868,30 +631,56 @@ function Booking({ t, entries, address, slotPrefix, treatmentIds, onDone }) {
     }
   }
 
-  const selectedDate = dateIdx !== null ? entries[dateIdx].date : null;
-  const selectedTreatment = treatments.find((tr) => tr.id === treatment);
+  if (step === "done") {
+    const rows = [
+      [b.confirmTreatment, selectedTreatment.name],
+      [
+        b.confirmDate,
+        `${selectedDate.getDate()} ${t.months[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`,
+      ],
+      [b.confirmTime, `${slot.t}–${slot.e}`],
+      [b.confirmAddress, ADDRESS],
+    ];
+    return (
+      <div className="booking-wrap">
+        <div className="booking-confirm" ref={confirmRef}>
+          <p className="booking-confirm-title">{b.confirmTitle}</p>
+          <p className="booking-confirm-sub">
+            {b.confirmSub(form.name.trim().split(" ")[0])}
+          </p>
+          <div className="booking-confirm-details">
+            {rows.map(([label, value]) => (
+              <div key={label} className="bcd-row">
+                <span className="bcd-label">{label}</span>
+                <span className="bcd-value">{value}</span>
+              </div>
+            ))}
+          </div>
+          <p className="booking-confirm-email-note">{b.confirmEmailNote}</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="booking-wrap">
-      {step !== "done" && (
-        <>
-          {/* ── Stegindikator (1 → 2) ── */}
-          <div className="booking-stepper">
-            <div
-              className={`bks-step${currentStep >= 1 ? " bks-active" : ""}${currentStep > 1 ? " bks-done" : ""}`}
-            >
-              <span className="bks-num">{currentStep > 1 ? "✓" : "1"}</span>
-              <span className="bks-label">{b.stepTreatmentTime}</span>
-            </div>
-            <div className="bks-line" />
-            <div className={`bks-step${currentStep >= 2 ? " bks-active" : ""}`}>
-              <span className="bks-num">2</span>
-              <span className="bks-label">{b.stepDetails}</span>
-            </div>
-          </div>
+      <div className="booking-stepper">
+        <div
+          className={`bks-step bks-active${currentStep > 1 ? " bks-done" : ""}`}
+        >
+          <span className="bks-num">{currentStep > 1 ? "✓" : "1"}</span>
+          <span className="bks-label">{b.stepTreatmentTime}</span>
+        </div>
+        <div className="bks-line" />
+        <div className={`bks-step${currentStep === 2 ? " bks-active" : ""}`}>
+          <span className="bks-num">2</span>
+          <span className="bks-label">{b.stepDetails}</span>
+        </div>
+      </div>
 
-          {/* ── Välj behandling (bara om det finns fler än en) ── */}
-          {treatments.length > 1 && step !== "form" && (
+      {step === "select" && (
+        <>
+          {treatments.length > 1 && (
             <div className="booking-treatments">
               <div className="treatment-pick-grid">
                 {treatments.map((tr) => (
@@ -916,233 +705,167 @@ function Booking({ t, entries, address, slotPrefix, treatmentIds, onDone }) {
             </div>
           )}
 
-          {/* ── Välj tid ── */}
-          {step !== "form" && (
-            <div className="booking-next-slots" ref={datesRef}>
-              <p className="booking-row-label">{b.nextSlotsLabel}</p>
+          <div className="booking-next-slots" ref={datesRef}>
+            <p className="booking-row-label">{b.nextSlotsLabel}</p>
+            {nextAvailable.length === 0 ? (
+              <p className="booking-no-slots">{b.noSlotsMsg}</p>
+            ) : (
+              <div className="next-slot-row" style={{ flexWrap: "wrap" }}>
+                {nextAvailable.map(({ i, date, slot }) => (
+                  <button
+                    key={i}
+                    className={`next-slot-btn${dateIdx === i ? " selected" : ""}${!treatment ? " no-treatment" : ""}`}
+                    disabled={!treatment}
+                    onClick={() => handleDate(i)}
+                  >
+                    <span className="nsb-day">{t.days[date.getDay()]}</span>
+                    <span className="nsb-date">
+                      {date.getDate()} {t.months[date.getMonth()]}
+                    </span>
+                    <span className="nsb-time">{slot.t}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
-              {nextAvailable.length === 0 ? (
-                <p className="booking-no-slots">{b.noSlotsMsg}</p>
-              ) : (
-                <div className="next-slot-row">
-                  {nextAvailable.map(({ i, date, slotTime }) => (
-                    <button
-                      key={i}
-                      className={`next-slot-btn${dateIdx === i ? " selected" : ""}${!treatment ? " no-treatment" : ""}`}
-                      disabled={!treatment}
-                      onClick={() => handleDate(i)}
-                    >
-                      <span className="nsb-day">{t.days[date.getDay()]}</span>
-                      <span className="nsb-date">
-                        {date.getDate()} {t.months[date.getMonth()]}
+            <button
+              className="booking-show-all"
+              onClick={() => setShowAllDates((p) => !p)}
+            >
+              {showAllDates ? b.hideAllDates : b.showAllDates}
+            </button>
+
+            {showAllDates && (
+              <div className="dates-grid" style={{ marginTop: "1rem" }}>
+                {[...new Set(ENTRIES.map((e) => e.date))].map((date) => (
+                  <div
+                    key={date.getTime()}
+                    className="dates-grid-row"
+                    style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
+                  >
+                    <div className="dates-grid-label">
+                      <span className="dgr-wd">{t.days[date.getDay()]}</span>
+                      <span className="dgr-dd">{date.getDate()}</span>
+                      <span className="dgr-mo">
+                        {t.months[date.getMonth()]}
                       </span>
-                      <span className="nsb-time">{slotTime}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <button
-                className="booking-show-all"
-                onClick={() => setShowAllDates((p) => !p)}
-              >
-                {showAllDates ? b.hideAllDates : b.showAllDates}
-              </button>
-
-              {/* Alla datum */}
-              {showAllDates && (
-                <div className="dates-grid" style={{ marginTop: "1rem" }}>
-                  {(() => {
-                    // Gruppera tiderna per dag
-                    const days = [];
-                    const seen = new Map();
-                    entries.forEach(({ date, slots }, i) => {
-                      const dk = date.toDateString();
-                      if (!seen.has(dk)) {
-                        seen.set(dk, days.length);
-                        days.push({ date, items: [] });
-                      }
-                      days[seen.get(dk)].items.push({ slots, i });
-                    });
-
-                    return days.map(({ date, items }) => (
-                      <div key={date.toDateString()} className="dates-grid-row">
-                        <div className="dates-grid-label">
-                          <span className="dgr-wd">
-                            {t.days[date.getDay()]}
+                    </div>
+                    {ENTRIES.map((entry, i) => {
+                      if (entry.date !== date) return null;
+                      const taken = isUnavailable(entry);
+                      const off = taken || !treatment;
+                      return (
+                        <button
+                          key={i}
+                          className={`dgr-slot${off ? " disabled" : ""}${dateIdx === i ? " selected" : ""}`}
+                          disabled={off}
+                          onClick={() => handleDate(i)}
+                        >
+                          <span className="dgr-time">
+                            {taken ? b.fullbooked : entry.slot.t}
                           </span>
-                          <span className="dgr-dd">{date.getDate()}</span>
-                          <span className="dgr-mo">
-                            {t.months[date.getMonth()]}
-                          </span>
-                        </div>
-
-                        {items.map(({ slots, i }) => {
-                          const booked = isEntryBooked(i);
-                          const tooSoon = isTooSoon(date, slots[0].t);
-                          const unavailable =
-                            date < today ||
-                            booked ||
-                            tooSoon ||
-                            isEntryLocked(i) ||
-                            !treatment;
-                          return (
-                            <button
-                              key={i}
-                              className={`dgr-slot${unavailable ? " disabled" : ""}${dateIdx === i ? " selected" : ""}`}
-                              disabled={unavailable}
-                              onClick={() => handleDate(i)}
-                            >
-                              <span className="dgr-time">
-                                {booked || tooSoon ? b.fullbooked : slots[0].t}
-                              </span>
-                            </button>
-                          );
-                        })}
-
-                        {items.length === 1 && (
-                          <div className="dgr-slot-spacer" />
-                        )}
-                      </div>
-                    ));
-                  })()}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Uppgifter (steg 2) ── */}
-          {step === "form" && selectedDate && slot && (
-            <div className="booking-form-wrap" ref={formRef}>
-              <div className="booking-form-summary">
-                <div>
-                  <span className="booking-form-summary-label">
-                    {selectedTreatment?.name} &middot; 55 min
-                  </span>
-                  <span className="booking-form-summary-value">
-                    {selectedDate.getDate()} {t.months[selectedDate.getMonth()]}{" "}
-                    &middot; {slot.t}
-                  </span>
-                </div>
-                <button
-                  className="booking-change-btn"
-                  onClick={() => setStep("select")}
-                >
-                  {b.andra}
-                </button>
-              </div>
-
-              <div className="massage-form">
-                <label className="full-row">
-                  {b.name}
-                  <input
-                    type="text"
-                    name="name"
-                    value={form.name}
-                    onChange={handleField}
-                    placeholder={b.namePh}
-                  />
-                </label>
-                <label>
-                  {b.email}
-                  <input
-                    type="email"
-                    name="email"
-                    value={form.email}
-                    onChange={handleField}
-                    placeholder={b.emailPh}
-                  />
-                </label>
-                <label>
-                  {b.phone}
-                  <input
-                    type="tel"
-                    name="phone"
-                    value={form.phone}
-                    onChange={handleField}
-                    placeholder={b.phonePh}
-                  />
-                </label>
-
-                <div className="payment-section-label">{b.betalning}</div>
-                <div className="payment-opt">
-                  <input type="radio" name="pay" defaultChecked readOnly />
-                  <div>
-                    <div className="payment-opt-title">{b.betalningTitle}</div>
-                    <div className="payment-opt-sub">{b.betalningDesc}</div>
+                        </button>
+                      );
+                    })}
                   </div>
-                </div>
+                ))}
               </div>
-
-              <div className="booking-btn-row" style={{ marginTop: "1.25rem" }}>
-                <button
-                  className="booking-btn-back"
-                  onClick={() => setStep("select")}
-                >
-                  {b.tillbaka}
-                </button>
-                <button
-                  className="booking-btn-next"
-                  disabled={!formValid || sending}
-                  onClick={submit}
-                >
-                  {sending ? b.skickar : b.bekrafta}
-                </button>
-              </div>
-
-              {slotTaken && <p className="send-error">{b.slotTakenMsg}</p>}
-              {sendError && <p className="send-error">{b.errorMsg}</p>}
-            </div>
-          )}
+            )}
+          </div>
         </>
       )}
 
-      {/* ── Bekräftelse ── */}
-      {step === "done" && selectedDate && slot && (
-        <div className="booking-confirm" ref={confirmRef}>
-          <p className="booking-confirm-title">{b.confirmTitle}</p>
-          <p className="booking-confirm-sub">
-            {b.confirmSub(form.name.trim().split(" ")[0])}
-          </p>
-          <div className="booking-confirm-details">
-            <div className="bcd-row">
-              <span className="bcd-label">{b.confirmTreatment}</span>
-              <span className="bcd-value">{selectedTreatment?.name}</span>
-            </div>
-            <div className="bcd-row">
-              <span className="bcd-label">{b.confirmDate}</span>
-              <span className="bcd-value">
+      {step === "form" && (
+        <div className="booking-form-wrap" ref={formRef}>
+          <div className="booking-form-summary">
+            <div>
+              <span className="booking-form-summary-label">
+                {selectedTreatment?.name} &middot; 55 min
+              </span>
+              <span className="booking-form-summary-value">
                 {selectedDate.getDate()} {t.months[selectedDate.getMonth()]}{" "}
-                {selectedDate.getFullYear()}
+                &middot; {slot.t}
               </span>
             </div>
-            <div className="bcd-row">
-              <span className="bcd-label">{b.confirmTime}</span>
-              <span className="bcd-value">
-                {slot.t}–{slot.e}
-              </span>
-            </div>
-            <div className="bcd-row">
-              <span className="bcd-label">{b.confirmAddress}</span>
-              <span className="bcd-value">{address}</span>
+            <button
+              className="booking-change-btn"
+              onClick={() => setStep("select")}
+            >
+              {b.andra}
+            </button>
+          </div>
+
+          <div className="massage-form">
+            <label className="full-row">
+              {b.name}
+              <input
+                type="text"
+                name="name"
+                value={form.name}
+                onChange={handleField}
+                placeholder={b.namePh}
+              />
+            </label>
+            <label>
+              {b.email}
+              <input
+                type="email"
+                name="email"
+                value={form.email}
+                onChange={handleField}
+                placeholder={b.emailPh}
+              />
+            </label>
+            <label>
+              {b.phone}
+              <input
+                type="tel"
+                name="phone"
+                value={form.phone}
+                onChange={handleField}
+                placeholder={b.phonePh}
+              />
+            </label>
+
+            <div className="payment-section-label">{b.betalning}</div>
+            <div className="payment-opt">
+              <input type="radio" name="pay" defaultChecked readOnly />
+              <div>
+                <div className="payment-opt-title">{b.betalningTitle}</div>
+                <div className="payment-opt-sub">{b.betalningDesc}</div>
+              </div>
             </div>
           </div>
-          <p className="booking-confirm-email-note">{b.confirmEmailNote}</p>
+
+          <div className="booking-btn-row" style={{ marginTop: "1.25rem" }}>
+            <button
+              className="booking-btn-back"
+              onClick={() => setStep("select")}
+            >
+              {b.tillbaka}
+            </button>
+            <button
+              className="booking-btn-next"
+              disabled={!formValid || sending}
+              onClick={submit}
+            >
+              {sending ? b.skickar : b.bekrafta}
+            </button>
+          </div>
+
+          {slotTaken && <p className="send-error">{b.slotTakenMsg}</p>}
+          {sendError && <p className="send-error">{b.errorMsg}</p>}
         </div>
       )}
     </div>
   );
 }
 
-/* ============================================================================
-   6. STARTSIDAN
-   ============================================================================ */
+/* ===== 6. STARTSIDAN ===== */
 
 function HomePage({ t, lang }) {
   const [heroImg, setHeroImg] = useState(0);
-  const shelfRef = useRef(null);
 
-  // Byt bakgrundsbild i hero var 5:e sekund
   useEffect(() => {
     const id = setInterval(
       () => setHeroImg((i) => (i + 1) % HERO_IMAGES.length),
@@ -1151,18 +874,8 @@ function HomePage({ t, lang }) {
     return () => clearInterval(id);
   }, []);
 
-  // Pilarna i recensionerna
-  function scrollShelf(dir) {
-    const el = shelfRef.current;
-    if (!el) return;
-    const card = el.querySelector(".testimonial-card");
-    const cardW = card ? card.offsetWidth + 20 : 300;
-    el.scrollBy({ left: dir * cardW, behavior: "smooth" });
-  }
-
-  // Tona in element med klassen "fade-up" när de syns
+  // Tona in element med klassen "fade-up"
   useEffect(() => {
-    const els = document.querySelectorAll(".fade-up");
     const observer = new IntersectionObserver(
       (entries) =>
         entries.forEach((e) => {
@@ -1173,13 +886,12 @@ function HomePage({ t, lang }) {
         }),
       { threshold: 0.1 },
     );
-    els.forEach((el) => observer.observe(el));
+    document.querySelectorAll(".fade-up").forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [lang]);
 
   return (
     <>
-      {/* ───────── HERO (överst) ───────── */}
       <section id="top" className="page-hero">
         {HERO_IMAGES.map((src, i) => (
           <div
@@ -1211,7 +923,6 @@ function HomePage({ t, lang }) {
         </div>
       </section>
 
-      {/* ───────── OM MIG ───────── */}
       <section id="om-mig" className="content-section about-bg">
         <div className="section-inner">
           <div className="about-split fade-up">
@@ -1232,7 +943,6 @@ function HomePage({ t, lang }) {
         </div>
       </section>
 
-      {/* ───────── BEHANDLINGAR ───────── */}
       <section id="behandlingar" className="content-section">
         <div className="section-inner">
           <span className="section-label">{t.home.treatLabel}</span>
@@ -1252,9 +962,7 @@ function HomePage({ t, lang }) {
         </div>
       </section>
 
-      {/* ───────── AYURVEDA + YOGA (schackrutor: bild | text, text | bild) ───────── */}
       <section className="checkerboard-section" id="ayurveda">
-        {/* Rad 1 vänster: bild */}
         <div className="cb-cell cb-img">
           <img
             src="/assets/ayurveda.jpg"
@@ -1262,8 +970,6 @@ function HomePage({ t, lang }) {
             className="cb-img-fill"
           />
         </div>
-
-        {/* Rad 1 höger: Ayurveda-text + Boka-knapp */}
         <div className="cb-cell cb-text fade-up">
           <span className="section-label">{t.ayurveda.label}</span>
           <h2>Ayurveda</h2>
@@ -1278,8 +984,6 @@ function HomePage({ t, lang }) {
             {t.buttons.book}
           </a>
         </div>
-
-        {/* Rad 2 vänster: Yoga & Ayurveda-kursen + knapp */}
         <div className="cb-cell cb-text cb-text-alt fade-up" id="yoga">
           <span className="section-label">{t.yoga.label}</span>
           <h2>Ayurveda &amp; Yoga</h2>
@@ -1298,14 +1002,11 @@ function HomePage({ t, lang }) {
             {t.buttons.interest}
           </a>
         </div>
-
-        {/* Rad 2 höger: bild */}
         <div className="cb-cell cb-img">
           <img src="/assets/ashtanga.jpeg" alt="Yoga" className="cb-img-fill" />
         </div>
       </section>
 
-      {/* ───────── KURSENS INNEHÅLL ───────── */}
       <section id="kursinnehall" className="content-section about-bg">
         <div className="section-inner">
           <span className="section-label">{t.yoga.contentLabel}</span>
@@ -1326,81 +1027,16 @@ function HomePage({ t, lang }) {
           </a>
         </div>
       </section>
-
-      {/* ───────── CITAT ───────── 
-      <section className="quote-section">
-        <p>{t.quote}</p>
-      </section> */}
-
-      {/* ───────── RECENSIONER ───────── 
-      <section className="testimonials-section">
-        <div className="section-inner">
-          <span className="section-label">{t.reviews.label}</span>
-          <h2>{t.reviews.title}</h2>
-
-          <div className="testimonials-shelf-wrap">
-            <button
-              className="shelf-arrow shelf-arrow-prev"
-              onClick={() => scrollShelf(-1)}
-              aria-label="Föregående"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                width="18"
-                height="18"
-              >
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-
-            <div className="testimonials-shelf fade-up" ref={shelfRef}>
-              {t.reviews.items.map((r) => (
-                <div key={r.author} className="testimonial-card">
-                  <div className="testimonial-stars">★★★★★</div>
-                  <p className="testimonial-text">{r.text}</p>
-                  <span className="testimonial-author">{r.author}</span>
-                </div>
-              ))}
-            </div>
-
-            <button
-              className="shelf-arrow shelf-arrow-next"
-              onClick={() => scrollShelf(1)}
-              aria-label="Nästa"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                width="18"
-                height="18"
-              >
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      </section> */}
     </>
   );
 }
 
-/* ============================================================================
-   7. BOKA-SIDAN (egen sida, nås via #boka)
-   ============================================================================ */
+/* ===== 7. BOKA-SIDAN ===== */
 
 function BookingPage({ t }) {
-  // Vilken rad som är öppen: "massage", "radgivning", "kurs" eller null
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(null); // "massage" | "radgivning" | "kurs"
   const p = t.bookPage;
+  const close = () => setOpen(null);
 
   return (
     <section className="week-schedule-section booking-page">
@@ -1408,68 +1044,54 @@ function BookingPage({ t }) {
         <span className="section-label">{p.label}</span>
         <h2 className="week-schedule-title">{p.title}</h2>
 
-        {/* De tre valen */}
         <div className="wsr-columns wsr-columns-single">
           <div className="wsr-col">
             <p className="wsr-col-label">{p.colLabel}</p>
             <div className="week-schedule-rows">
-              {p.rows.map((row) => {
-                const isOpen = open === row.id;
-                return (
-                  <button
-                    key={row.id}
-                    className={`week-schedule-row${isOpen ? " wsr-active" : ""}`}
-                    onClick={() => setOpen(isOpen ? null : row.id)}
-                  >
-                    <span className="wsr-info" style={{ flex: 1 }}>
-                      <span className="wsr-type">{row.type}</span>
-                      {row.loc && (
-                        <span className="wsr-type-loc">{row.loc}</span>
-                      )}
-                      <span className="wsr-time-inline">{row.time}</span>
-                    </span>
-                    {row.price && (
-                      <span className="wsr-price">{row.price}</span>
-                    )}
-                    <span className="wsr-btn">
-                      {isOpen ? p.closeLabel : p.openLabel}
-                    </span>
-                  </button>
-                );
-              })}
+              {p.rows.map((row) => (
+                <button
+                  key={row.id}
+                  className={`week-schedule-row${open === row.id ? " wsr-active" : ""}`}
+                  onClick={() => setOpen(open === row.id ? null : row.id)}
+                >
+                  <span className="wsr-info" style={{ flex: 1 }}>
+                    <span className="wsr-type">{row.type}</span>
+                    {row.loc && <span className="wsr-type-loc">{row.loc}</span>}
+                    <span className="wsr-time-inline">{row.time}</span>
+                  </span>
+                  <span className="wsr-btn">
+                    {open === row.id ? p.closeLabel : p.openLabel}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* Massage */}
         {open === "massage" && (
           <div className="week-schedule-booking">
             <Booking
+              key="massage"
               t={t}
-              entries={ENTRIES}
-              address={ADDRESS}
               slotPrefix="birka-massage"
               treatmentIds={["abhyanga", "vishesh", "marma"]}
-              onDone={() => setOpen(null)}
+              onDone={close}
             />
           </div>
         )}
 
-        {/* Rådgivning */}
         {open === "radgivning" && (
           <div className="week-schedule-booking">
             <Booking
+              key="radgivning"
               t={t}
-              entries={ENTRIES}
-              address={ADDRESS}
               slotPrefix="birka-radgivning"
               treatmentIds={["halsradgivning"]}
-              onDone={() => setOpen(null)}
+              onDone={close}
             />
           </div>
         )}
 
-        {/* Kurs (bokning öppnar snart) */}
         {open === "kurs" && (
           <div className="week-schedule-booking booking-course-box">
             <p>{p.courseText}</p>
@@ -1486,9 +1108,7 @@ function BookingPage({ t }) {
   );
 }
 
-/* ============================================================================
-   8. SIDFOT
-   ============================================================================ */
+/* ===== 8. SIDFOT ===== */
 
 function Footer({ t }) {
   return (
@@ -1502,7 +1122,6 @@ function Footer({ t }) {
           />
           <p className="footer-tagline">{t.footer.tagline}</p>
         </div>
-
         <div className="footer-contact">
           <span className="footer-loc">{t.footer.location}</span>
           <a href="mailto:healthbyjasmin@gmail.com" className="footer-email">
@@ -1520,7 +1139,6 @@ function Footer({ t }) {
           </a>
         </div>
       </div>
-
       <div className="footer-bottom">
         <span>{t.footer.copyright}</span>
       </div>
@@ -1528,27 +1146,20 @@ function Footer({ t }) {
   );
 }
 
-/* ============================================================================
-   9. APP – väljer vilken sida som visas
-      Adressen slutar på #boka  → Boka-sidan
-      Allt annat                → Startsidan
-   ============================================================================ */
+/* ===== 9. APP (#boka = bokningssidan, annars startsidan) ===== */
 
 export default function HealthByJasmin() {
   const [lang, setLang] = useState("sv");
   const [hash, setHash] = useState(window.location.hash);
-
   const t = TRANSLATIONS[lang];
   const page = hash === "#boka" ? "boka" : "home";
 
-  // Lyssna på när adressen (#...) ändras
   useEffect(() => {
     const onHashChange = () => setHash(window.location.hash);
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  // Scrolla rätt när sidan eller adressen ändras
   useEffect(() => {
     if (page === "boka") {
       window.scrollTo(0, 0);
@@ -1556,11 +1167,10 @@ export default function HealthByJasmin() {
     }
     const id = hash.slice(1);
     if (!id) return;
-    const scrollToSection = () => {
-      const el = document.getElementById(id);
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-    };
-    // Vänta tills sidan ritats, och försök igen när bilder laddats klart
+    const scrollToSection = () =>
+      document
+        .getElementById(id)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
     requestAnimationFrame(() => requestAnimationFrame(scrollToSection));
     window.addEventListener("load", scrollToSection);
     return () => window.removeEventListener("load", scrollToSection);
@@ -1571,7 +1181,6 @@ export default function HealthByJasmin() {
       <header className="site-header">
         <Navbar t={t} lang={lang} setLang={setLang} />
       </header>
-
       <main className="main-sections">
         {page === "boka" ? (
           <BookingPage t={t} />
@@ -1579,7 +1188,6 @@ export default function HealthByJasmin() {
           <HomePage t={t} lang={lang} />
         )}
       </main>
-
       <Footer t={t} />
     </>
   );
